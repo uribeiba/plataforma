@@ -1,0 +1,88 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}CEJER | Estadisticas 1.0{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- Bootstrap 5 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+
+  <!-- AdminLTE 4 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@4.0.0-rc6/dist/css/adminlte.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/admin-lte@4.0.0-rc6/dist/js/adminlte.min.js" defer></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* Mobile polish */
+    .table-responsive { -webkit-overflow-scrolling: touch; }
+    .kpi-value { font-variant-numeric: tabular-nums; }
+  </style>
+
+  {% block extra_head %}{% endblock %}
+</head>
+
+<body class="layout-fixed bg-body-tertiary">
+
+<div class="app-wrapper">
+
+  <!-- Navbar -->
+  <nav class="app-header navbar navbar-expand bg-body shadow-sm">
+    <div class="container-fluid">
+      <a class="navbar-brand fw-bold" href="/">CEJER BI</a>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <span class="badge text-bg-secondary d-none d-sm-inline">Solo lectura-No Modifica bd</span>
+      
+        {% if request.user.is_authenticated %}
+          <span class="badge text-bg-dark d-none d-md-inline">
+            {{ request.user.username }}
+          </span>
+      
+          <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm">
+            🚪 Salir
+          </a>
+        {% else %}
+          <a href="{% url 'login' %}" class="btn btn-outline-primary btn-sm">
+            🔑 Ingresar
+          </a>
+        {% endif %}
+      </div>
+      
+    </div>
+  </nav>
+
+  <!-- Content -->
+  <main class="app-main">
+    <div class="app-content-header">
+      <div class="container-fluid">
+        <h3 class="mb-0">{% block page_title %}Dashboard{% endblock %}</h3>
+      </div>
+    </div>
+
+    <div class="app-content">
+      <div class="container-fluid py-3">
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <div class="float-end d-none d-sm-inline">
+      CEJER | Estadisticas  · <span class="text-muted">v1.0</span>
+    </div>
+  
+    <strong>CEJER</strong>
+    <span class="ms-2 text-muted small">
+      — Diseño y Programación by <b>Raphael Uribe</b> · Admin
+    </span>
+  </footer>
+  
+
+</div>
+
+</body>
+</html>

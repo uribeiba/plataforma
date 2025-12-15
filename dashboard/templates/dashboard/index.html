@@ -1,0 +1,522 @@
+{% extends "base_adminlte.html" %}
+{% load humanize %}
+
+{% block title %}CEJER | Dashboard{% endblock %}
+{% block page_title %}Dashboard CEJER{% endblock %}
+
+{% block content %}{% if db_status %}
+{% if db_status.level == "ok" %}
+  <div class="alert alert-success d-flex align-items-center justify-content-between flex-wrap">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-success">BD estable</span>
+      <span class="text-muted">
+        DB: <strong>{{ db_status.db|default:"-" }}</strong> ·
+        MySQL: <strong>{{ db_status.mysql|default:"-" }}</strong> ·
+     
+      </span>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-dark">
+        Conexiones: {{ db_status.threads_connected|default:"-" }}
+      </span>
+      <span class="badge bg-secondary">
+        Running: {{ db_status.threads_running|default:"-" }}
+      </span>
+      <span class="badge bg-primary">Solo lectura — no modifica producción</span>
+    </div>
+  </div>
+
+{% elif db_status.level == "warn" %}
+  <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-warning text-dark">BD con carga</span>
+      <span class="text-muted">
+        DB: <strong>{{ db_status.db|default:"-" }}</strong> ·
+        MySQL: <strong>{{ db_status.mysql|default:"-" }}</strong> ·
+        Hora servidor: <strong>{{ db_status.now|default:"-" }}</strong>
+      </span>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-dark">
+        Conexiones: {{ db_status.threads_connected|default:"-" }}
+      </span>
+      <span class="badge bg-secondary">
+        Running: {{ db_status.threads_running|default:"-" }}
+      </span>
+      <span class="badge bg-primary">Solo lectura — no modifica producción</span>
+    </div>
+  </div>
+
+{% else %}
+  <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap">
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-danger">BD con alerta</span>
+      <span class="text-muted">
+        DB: <strong>{{ db_status.db|default:"-" }}</strong> ·
+        MySQL: <strong>{{ db_status.mysql|default:"-" }}</strong> ·
+        
+      </span>
+      {% if db_status.error %}
+        <span class="text-muted small">({{ db_status.error }})</span>
+      {% endif %}
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-dark">
+        Conexiones: {{ db_status.threads_connected|default:"-" }}
+      </span>
+      <span class="badge bg-secondary">
+        Running: {{ db_status.threads_running|default:"-" }}
+      </span>
+      <span class="badge bg-primary">Solo lectura — no modifica producción</span>
+    </div>
+  </div>
+{% endif %}
+{% endif %}
+
+
+
+
+<div class="d-flex gap-2 flex-wrap mb-3">
+  <a
+    href="{% url 'export_ventas_csv' %}?from={{ filters.from|default:'' }}&to={{ filters.to|default:'' }}&agencia={{ filters.agencia|default:'' }}&ori={{ filters.ori|default:'' }}&des={{ filters.des|default:'' }}"
+    class="btn btn-outline-secondary btn-sm"
+  >
+    ⬇️ Exportar CSV
+  </a>
+  <a
+    href="{% url 'export_ventas_excel' %}?from={{ filters.from|default:'' }}&to={{ filters.to|default:'' }}&agencia={{ filters.agencia|default:'' }}&ori={{ filters.ori|default:'' }}&des={{ filters.des|default:'' }}"
+    class="btn btn-outline-success btn-sm"
+  >
+    ⬇️ Exportar Excel
+  </a>
+</div>
+
+<div class="card card-outline card-primary shadow-sm mb-4">
+  <div class="card-body">
+    <form method="get">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-2">
+          <label class="form-label mb-1">Desde</label>
+          <input type="date" name="from" value="{{ filters.from|default:'' }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label mb-1">Hasta</label>
+          <input type="date" name="to" value="{{ filters.to|default:'' }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label mb-1">Agencia</label>
+          <input type="text" name="agencia" value="{{ filters.agencia|default:'' }}" class="form-control form-control-sm" placeholder="Ej: SLCA">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label mb-1">Origen (Ori)</label>
+          <input type="text" name="ori" value="{{ filters.ori|default:'' }}" class="form-control form-control-sm" placeholder="Ej: SAL">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label mb-1">Destino (Des)</label>
+          <input type="text" name="des" value="{{ filters.des|default:'' }}" class="form-control form-control-sm" placeholder="Ej: SAN">
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+          <button class="btn btn-primary btn-sm w-100" type="submit">
+            Filtrar
+          </button>
+          <a class="btn btn-outline-secondary btn-sm w-100" href="{% url 'dashboard_home' %}">
+            Limpiar
+          </a>
+        </div>
+      </div>
+      <div class="text-muted small mt-2">
+        Tip: usa los códigos tal como aparecen en la BD (ori/des/agencia).
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if total_filtrado or total_filtrado == 0 %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card bg-info text-white shadow-sm">
+      <div class="card-body">
+        <div class="text-white-50">Total filtrado</div>
+        <div class="fs-3 fw-bold">$ {{ total_filtrado|intcomma }}</div>
+        <div class="small text-white-50">
+          {{ filters.from|default:"(30 días)" }} → {{ filters.to|default:"hoy" }}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card bg-success text-white shadow-sm">
+      <div class="card-body">
+        <div class="text-white-50">Ventas hoy</div>
+        <div class="fs-3 fw-bold">$ {{ kpi_hoy|intcomma }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card bg-warning shadow-sm">
+      <div class="card-body">
+        <div class="text-dark-50">Últimos 7 días</div>
+        <div class="fs-3 fw-bold">$ {{ kpi_7d|intcomma }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card bg-primary text-white shadow-sm">
+      <div class="card-body">
+        <div class="text-white-50">Mes actual</div>
+        <div class="fs-3 fw-bold">$ {{ kpi_mes|intcomma }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ✅ FIX: antes eran bg-teal/bg-indigo (no existen) => texto blanco “invisible” #}
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="card bg-info text-white shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-white-50">Ventas WEB (filtrado)</div>
+            <div class="fs-3 fw-bold">{{ web_pct|floatformat:1 }}%</div>
+            <div class="small text-white-50">$ {{ web_total|intcomma }}</div>
+          </div>
+          <div class="display-6">🌐</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card bg-primary text-white shadow-sm">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="text-white-50">Ventas AGENCIA (filtrado)</div>
+            <div class="fs-3 fw-bold">{{ agencia_pct|floatformat:1 }}%</div>
+            <div class="small text-white-50">$ {{ agencia_total|intcomma }}</div>
+          </div>
+          <div class="display-6">🏢</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <div class="text-muted">Clientes únicos (30 días)</div>
+        <div class="fs-3 fw-bold">{{ clientes_unicos|intcomma }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <div class="text-muted">Clientes con recompra</div>
+        <div class="fs-3 fw-bold">{{ clientes_recompra|intcomma }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <div class="text-muted">Tasa de recompra</div>
+        <div class="fs-3 fw-bold">{{ tasa_recompra }}%</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card card-outline card-primary shadow-sm mb-4">
+  <div class="card-body">
+    <div class="d-flex align-items-center justify-content-between">
+      <h5 class="card-title mb-3">Ventas por día</h5>
+      <span class="badge bg-secondary">Chart.js</span>
+    </div>
+    <canvas id="salesChart" height="90"></canvas>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-5">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <h5 class="card-title mb-0">Ventas por canal</h5>
+          <span class="badge bg-secondary">Filtrado</span>
+        </div>
+
+        <div class="row g-2">
+          <div class="col-5">
+            <div style="max-width: 180px; margin: 0 auto;">
+              <canvas id="canalDonut"></canvas>
+            </div>
+            <div class="text-muted small text-center mt-1">
+              * Total por monto
+            </div>
+          </div>
+
+          <div class="col-7">
+            <div class="table-responsive">
+              <table class="table table-sm mb-0">
+                <thead>
+                  <tr>
+                    <th>Canal</th>
+                    <th class="text-end">Cant.</th>
+                    <th class="text-end">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for c in canales %}
+                    <tr>
+                      <td>{{ c.canal }}</td>
+                      <td class="text-end">{{ c.cantidad|intcomma }}</td>
+                      <td class="text-end">$ {{ c.total|intcomma }}</td>
+                    </tr>
+                  {% empty %}
+                    <tr><td colspan="3" class="text-muted">Sin datos</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="text-muted small mt-2">
+              * WEB se infiere si <code>agencia</code> viene vacío/NULL/0.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-7">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-3">Top rutas</h5>
+        <div class="table-responsive">
+          <table class="table table-sm">
+            <thead>
+              <tr>
+                <th>Ori</th>
+                <th>Des</th>
+                <th class="text-end">Cantidad</th>
+                <th class="text-end">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in top_rutas %}
+                <tr>
+                  <td>{{ r.ori }}</td>
+                  <td>{{ r.des }}</td>
+                  <td class="text-end">{{ r.cantidad|intcomma }}</td>
+                  <td class="text-end">$ {{ r.total|intcomma }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-muted">Sin datos</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-3">Top agencias</h5>
+        <div class="table-responsive">
+          <table class="table table-sm">
+            <thead>
+              <tr>
+                <th>Agencia</th>
+                <th class="text-end">Cantidad</th>
+                <th class="text-end">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for a in top_agencias %}
+                <tr>
+                  <td>{{ a.agencia }}</td>
+                  <td class="text-end">{{ a.cantidad|intcomma }}</td>
+                  <td class="text-end">$ {{ a.total|intcomma }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-muted">Sin datos</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card card-outline card-secondary shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-3">Top usuarios / vendedores</h5>
+        <div class="table-responsive">
+          <table class="table table-sm">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th class="text-end">Cantidad</th>
+                <th class="text-end">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for u in top_usuarios %}
+                <tr>
+                  <td>{{ u.usuario }}</td>
+                  <td class="text-end">{{ u.cantidad|intcomma }}</td>
+                  <td class="text-end">$ {{ u.total|intcomma }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-muted">Sin datos</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card card-outline card-secondary shadow-sm mb-4">
+  <div class="card-body">
+    <h5 class="card-title mb-3">Top clientes por compras (30 días)</h5>
+    <div class="table-responsive">
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th>Cliente (COD_INTERNO)</th>
+            <th class="text-end">Compras</th>
+            <th class="text-end">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in top_clientes %}
+            <tr>
+              <td>{{ c.cliente }}</td>
+              <td class="text-end">{{ c.cantidad|intcomma }}</td>
+              <td class="text-end">$ {{ c.total|intcomma }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted">Sin datos</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card card-outline card-dark shadow-sm">
+  <div class="card-body">
+    <h5 class="card-title mb-3">Últimas ventas</h5>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Fecha</th>
+            <th>Hora</th>
+            <th>Ori</th>
+            <th>Des</th>
+            <th>Viaje</th>
+            <th>Asiento</th>
+            <th class="text-end">Monto</th>
+            <th>Agencia</th>
+            <th>Usuario</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in ultimas %}
+            <tr>
+              <td>{{ r.0 }}</td>
+              <td>{{ r.1 }}</td>
+              <td>{{ r.2 }}</td>
+              <td>{{ r.3 }}</td>
+              <td>{{ r.4 }}</td>
+              <td>{{ r.5 }}</td>
+              <td>{{ r.6 }}</td>
+              <td class="text-end">$ {{ r.7|intcomma }}</td>
+              <td>{{ r.8 }}</td>
+              <td>{{ r.9 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="10" class="text-muted">Sin datos</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="text-muted small mt-2">
+      * Datos desde <code>ventadiaria</code> — filtrando <code>0000-00-00</code>.
+    </div>
+  </div>
+</div>
+
+<script>
+  const series = {{ series|default:"[]"|safe }};
+  const labels = series.map(x => x.date);
+  const values = series.map(x => x.total);
+
+  new Chart(document.getElementById('salesChart'), {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{ label: 'Ventas ($)', data: values }]
+    },
+    options: {
+      responsive: true,
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+
+  const canalesSeries = {{ canales_series|default:"[]"|safe }};
+  const canalLabels = canalesSeries.map(x => x.canal);
+  const canalValues = canalesSeries.map(x => x.total);
+
+  const donutCtx = document.getElementById('canalDonut');
+  if (donutCtx) {
+    new Chart(donutCtx, {
+      type: 'doughnut',
+      data: {
+        labels: canalLabels,
+        datasets: [{
+          label: 'Total ($)',
+          data: canalValues
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) {
+                const v = Number(ctx.raw || 0);
+                const sum = canalValues.reduce((a, b) => a + Number(b || 0), 0) || 0;
+                const pct = sum ? ((v / sum) * 100).toFixed(1) : "0.0";
+                return `${ctx.label}: $ ${v.toLocaleString('es-CL')} (${pct}%)`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+</script>
+
+{% endblock %}
