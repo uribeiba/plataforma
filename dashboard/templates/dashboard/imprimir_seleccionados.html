@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Impresión - Pasajes seleccionados</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 20px; }
+    h2 { margin: 0 0 10px; }
+    .muted { color: #666; font-size: 12px; }
+    .alert { padding: 10px; border: 1px solid #ddd; background: #fafafa; margin: 10px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #ddd; padding: 8px; font-size: 12px; }
+    th { background: #f2f2f2; text-align: left; }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="no-print" style="margin-bottom:10px;">
+    <button onclick="window.print()">🖨️ Imprimir</button>
+    <button onclick="window.close()">Cerrar</button>
+  </div>
+
+  <h2>Pasajes seleccionados</h2>
+  <div class="muted">RUT buscado: <strong>{{ rut|default:"-" }}</strong></div>
+
+  {% if mensaje %}
+    <div class="alert">{{ mensaje }}</div>
+  {% endif %}
+
+  {% if filas and filas|length > 0 %}
+    <table>
+      <thead>
+        <tr>
+          <th>Fuente</th>
+          <th>Rol</th>
+          <th>Venta</th>
+          <th>Origen</th>
+          <th>Destino</th>
+          <th>Salida</th>
+          <th>Asiento</th>
+          <th>Viaje</th>
+          <th>Ticket</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+          <tr>
+            <td>{{ f.fuente|default:"-" }}</td>
+            <td>{{ f.rol|default:"-" }}</td>
+            <td>{{ f.fecha_venta|default:"-" }} {{ f.hora_venta|default:"" }}</td>
+            <td>{{ f.origen|default:"-" }}</td>
+            <td>{{ f.destino|default:"-" }}</td>
+            <td>{{ f.fecha_salida|default:"-" }} {{ f.hora_salida|default:"" }}</td>
+            <td>{{ f.asiento|default:"-" }}</td>
+            <td>{{ f.cod_viaje|default:"-" }}</td>
+            <td><strong>{{ f.ticket|default:"-" }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="alert">
+      Tickets seleccionados:
+      <strong>{{ tickets|join:", " }}</strong>
+    </div>
+  {% endif %}
+
+</body>
+</html>

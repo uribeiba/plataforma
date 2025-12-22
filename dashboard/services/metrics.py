@@ -637,3 +637,252 @@ def db_status():
 
     return cached("db_status:v2", _run, ttl=20)  # 20s = reactivo, pero seguro
 
+
+# ==========================================================
+# MESA DE AYUDA: Validar compra por RUT (solo lectura)
+# Fuente real: vendido / boletosvendidos / control_reserva
+# ==========================================================
+
+import re
+
+
+def _normalize_rut(rut: str) -> str:
+    """
+    Normaliza RUT: sin puntos, con guion si viene DV.
+    Acepta: 19.889.214-9 / 19889214-9 / 198892149
+    Devuelve: 19889214-9 (preferido) o string limpio.
+    """
+    if not rut:
+        return ""
+    s = str(rut).strip().lower().replace(".", "").replace(" ", "")
+
+    if "-" in s:
+        return s
+
+    # si viene sin guion: ultimo char DV (0-9 o k)
+    if re.fullmatch(r"\d{7,8}[0-9k]", s):
+        return f"{s[:-1]}-{s[-1]}"
+
+    return s
+
+
+def _rut_variants(rut: str):
+    """
+    (rut_con_guion, rut_sin_guion) para cubrir BD que guarda distinto
+    """
+    r = _normalize_rut(rut)
+    return r, r.replace("-", "")
+
+
+def _dictfetchall(sql: str, params=None):
+    params = params or []
+    with connections[DB].cursor() as cur:
+        cur.execute(sql, params)
+        cols = [c[0] for c in cur.description]
+        return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
+def ayuda_resumen_por_rut(rut_input: str):
+    """
+    Devuelve contadores tipo:
+    - total_comprador
+    - total_pasajero
+    - total_registros
+    """
+    rut, rut2 = _rut_variants(rut_input)
+    key = _cache_key("helpdesk:resumen_rut", {"rut": rut}, extra={"rut2": rut2})
+
+    def calc():
+        sql = """
+        SELECT
+          %s AS rut_buscado,
+
+          (SELECT COUNT(*) FROM boletosvendidos WHERE rutcomprador IN (%s, %s)) +
+          (SELECT COUNT(*) FROM vendido        WHERE rutcomprador IN (%s, %s)) +
+          (SELECT COUNT(*) FROM control_reserva WHERE rutcliente IN (%s, %s))
+          AS total_comprador,
+
+          (SELECT COUNT(*) FROM boletosvendidos WHERE rutpasajero IN (%s, %s)) +
+          (SELECT COUNT(*) FROM vendido        WHERE rutpasajero IN (%s, %s))
+          AS total_pasajero,
+
+          (SELECT COUNT(*) FROM boletosvendidos WHERE rutcomprador IN (%s, %s) OR rutpasajero IN (%s, %s)) +
+          (SELECT COUNT(*) FROM vendido        WHERE rutcomprador IN (%s, %s) OR rutpasajero IN (%s, %s)) +
+          (SELECT COUNT(*) FROM control_reserva WHERE rutcliente IN (%s, %s))
+          AS total_registros
+        """
+        p = [
+            rut,
+            rut, rut2,
+            rut, rut2,
+            rut, rut2,
+            rut, rut2,
+            rut, rut2,
+            rut, rut2, rut, rut2,
+            rut, rut2, rut, rut2,
+            rut, rut2,
+        ]
+
+        rows = _dictfetchall(sql, p)
+        return rows[0] if rows else {
+            "rut_buscado": rut,
+            "total_comprador": 0,
+            "total_pasajero": 0,
+            "total_registros": 0,
+        }
+
+    return cached(key, calc, ttl=60)
+
+
+def ayuda_detalle_por_rut(rut_input: str, limit: int = 200):
+    """
+    Trae detalle unificado (vendido / boletosvendidos / control_reserva).
+    Limit alto por si el cliente tiene historial, pero puedes bajarlo.
+    """
+    rut, rut2 = _rut_variants(rut_input)
+    key = _cache_key("helpdesk:detalle_rut", {"rut": rut}, extra={"rut2": rut2, "limit": int(limit)})
+
+    def calc():
+        # OJO: usamos placeholders %s (estilo django/mysqlclient)
+        sql = f"""
+        (
+          SELECT
+            'boletosvendidos' AS fuente,
+            CASE
+              WHEN b.rutcomprador IN (%s, %s) THEN 'COMPRADOR'
+              WHEN b.rutpasajero  IN (%s, %s) THEN 'PASAJERO'
+              ELSE 'OTRO'
+            END AS rol,
+            b.fecha_venta,
+            b.hora_venta,
+            b.rutcomprador,
+            b.nomcomprador,
+            b.rutpasajero,
+            b.origen,
+            b.destino,
+            b.fecha_salida,
+            b.hora_salida,
+            b.asiento,
+            b.cod_viaje,
+            b.formapago,
+            b.tipopago,
+            NULL AS num_transaccion,
+            NULL AS ticket,
+            NULL AS no_pago
+          FROM boletosvendidos b
+          WHERE b.rutcomprador IN (%s, %s) OR b.rutpasajero IN (%s, %s)
+        )
+
+        UNION ALL
+
+        (
+          SELECT
+            'vendido' AS fuente,
+            CASE
+              WHEN v.rutcomprador IN (%s, %s) THEN 'COMPRADOR'
+              WHEN v.rutpasajero  IN (%s, %s) THEN 'PASAJERO'
+              ELSE 'OTRO'
+            END AS rol,
+            v.fecha_venta,
+            v.hora_venta,
+            v.rutcomprador,
+            v.nomcomprador,
+            v.rutpasajero,
+            v.origen,
+            v.destino,
+            v.fecha_salida,
+            v.hora_salida,
+            v.asiento,
+            v.cod_viaje,
+            v.formapago,
+            v.tipopago,
+            NULL AS num_transaccion,
+            NULL AS ticket,
+            NULL AS no_pago
+          FROM vendido v
+          WHERE v.rutcomprador IN (%s, %s) OR v.rutpasajero IN (%s, %s)
+        )
+
+        UNION ALL
+
+        (
+          SELECT
+            'control_reserva' AS fuente,
+            'COMPRADOR' AS rol,
+            cr.fecha_venta,
+            cr.hora_venta,
+            cr.rutcliente AS rutcomprador,
+            cr.nomcliente AS nomcomprador,
+            NULL AS rutpasajero,
+            cr.ori AS origen,
+            cr.des AS destino,
+            cr.fecha_salida,
+            cr.hora_salida,
+            cr.asiento,
+            cr.cod_viaje,
+            NULL AS formapago,
+            NULL AS tipopago,
+            cr.num_transaccion,
+            cr.ticket,
+            cr.no_pago
+          FROM control_reserva cr
+          WHERE cr.rutcliente IN (%s, %s)
+        )
+
+        ORDER BY fecha_venta DESC, hora_venta DESC
+        LIMIT %s
+        """
+
+        p = [
+            # boletosvendidos CASE
+            rut, rut2, rut, rut2,
+            # boletosvendidos WHERE
+            rut, rut2, rut, rut2,
+
+            # vendido CASE
+            rut, rut2, rut, rut2,
+            # vendido WHERE
+            rut, rut2, rut, rut2,
+
+            # control_reserva WHERE
+            rut, rut2,
+
+            int(limit),
+        ]
+
+        return _dictfetchall(sql, p)
+
+    return cached(key, calc, ttl=60)
+
+
+def ayuda_buscar_por_rut(rut_input: str, limit: int = 200):
+    """
+    Función “todo en uno” para la vista:
+    - rut_normalizado
+    - resumen
+    - rol_global
+    - filas
+    """
+    rut_norm = _normalize_rut(rut_input)
+    rut, rut2 = _rut_variants(rut_input)
+
+    resumen = ayuda_resumen_por_rut(rut_input)
+    filas = ayuda_detalle_por_rut(rut_input, limit=limit)
+
+    roles = {f.get("rol") for f in filas if f.get("rol")}
+    if "COMPRADOR" in roles and "PASAJERO" in roles:
+        rol_global = "AMBOS"
+    elif "COMPRADOR" in roles:
+        rol_global = "COMPRADOR"
+    elif "PASAJERO" in roles:
+        rol_global = "PASAJERO"
+    else:
+        rol_global = "SIN_DATOS"
+
+    return {
+        "rut_normalizado": rut_norm,
+        "rut_sin_guion": rut2,
+        "resumen": resumen,
+        "rol_global": rol_global,
+        "filas": filas,
+    }

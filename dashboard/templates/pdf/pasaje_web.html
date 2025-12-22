@@ -1,0 +1,180 @@
+{% load humanize %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Pasaje Electrónico</title>
+
+  <style>
+    @page { size: Letter; margin: 14mm 12mm; }
+
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #111; }
+    .muted { color: #444; }
+    .row { display: table; width: 100%; table-layout: fixed; }
+    .col { display: table-cell; vertical-align: top; }
+    .right { text-align: right; }
+    .center { text-align: center; }
+
+    .h1 { font-size: 18px; font-weight: 700; margin: 0; }
+    .h2 { font-size: 14px; font-weight: 700; margin: 2px 0 0; }
+    .spacer { height: 8px; }
+
+    .box {
+      border: 1px solid #000;
+      padding: 8px;
+    }
+
+    .box-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: .2px;
+    }
+
+    .kv { width: 100%; border-collapse: collapse; }
+    .kv td { padding: 2px 0; vertical-align: top; }
+    .kv td.k { width: 34%; font-weight: 700; }
+
+    .tickets { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .tickets th, .tickets td { border: 1px solid #000; padding: 6px; }
+    .tickets th { background: #f2f2f2; text-transform: uppercase; font-size: 11px; }
+    .ticket-title { font-weight: 700; margin: 10px 0 4px; }
+
+    .terms { font-size: 10px; line-height: 1.25; }
+    .cut { margin: 10px 0; border-top: 1px dashed #000; }
+
+    /* “Copia tripulación” estilo resumen */
+    .crew h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; }
+    .crew table { width: 100%; border-collapse: collapse; }
+    .crew th, .crew td { border: 1px solid #000; padding: 5px; font-size: 11px; }
+    .crew th { background: #f2f2f2; }
+
+    /* Logo opcional */
+    .logo { height: 32px; }
+  </style>
+</head>
+
+<body>
+
+  <!-- HEADER -->
+  <div class="row">
+    <div class="col" style="width: 22%;">
+      {% if logo_base64 %}
+        <img class="logo" src="data:image/png;base64,{{ logo_base64 }}" alt="Buses Cejer">
+      {% else %}
+        <div style="font-weight:700; font-size:14px;">Buses Cejer</div>
+      {% endif %}
+    </div>
+    <div class="col center" style="width: 56%;">
+      <div class="h2">Venta Electronica WEB</div>
+      <div class="h1">PASAJE ELECTRONICO</div>
+    </div>
+    <div class="col right" style="width: 22%;">
+      <div class="muted">Fecha emisión</div>
+      <div><b>{{ emision }}</b></div>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <!-- DATOS RESERVA / VIAJE -->
+  <div class="box">
+    <div class="box-title">Datos del Viaje</div>
+
+    <table class="kv">
+      <tr>
+        <td class="k">N° Reserva</td><td>{{ reserva.numero|default:"-" }}</td>
+        <td class="k">Fecha Viaje</td><td>{{ viaje.fecha_salida|default:"-" }}</td>
+      </tr>
+      <tr>
+        <td class="k">Hora Salida</td><td>{{ viaje.hora_salida|default:"-" }}</td>
+        <td class="k">Origen</td><td>{{ viaje.origen|default:"-" }}</td>
+      </tr>
+      <tr>
+        <td class="k">Paradero</td><td>{{ viaje.paradero|default:"-" }}</td>
+        <td class="k">Destino</td><td>{{ viaje.destino|default:"-" }}</td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- DETALLE BOLETOS (uno por pasajero) -->
+  {% for b in boletos %}
+    <div class="ticket-title">Detalle Boleto</div>
+    <table class="tickets">
+      <tr>
+        <th style="width: 22%;">N° BOLETO</th>
+        <td style="width: 28%;"><b>{{ b.cod_boleto|default:"-" }}</b></td>
+        <th style="width: 22%;">ASIENTO</th>
+        <td style="width: 28%;"><b>{{ b.asiento|default:"-" }}</b></td>
+      </tr>
+      <tr>
+        <th>NOMBRE PASAJERO</th>
+        <td colspan="3">{{ b.nombre_pasajero|default:"-" }}</td>
+      </tr>
+      <tr>
+        <th>DOCUMENTO</th>
+        <td>{{ b.rut_pasajero|default:"-" }}</td>
+        <th>COD SEGURIDAD</th>
+        <td><b>{{ b.cod_seguridad|default:"-" }}</b></td>
+      </tr>
+      <tr>
+        <th>PRECIO PASAJE</th>
+        <td colspan="3"><b>$ {{ b.precio|default:0|intcomma }}</b></td>
+      </tr>
+    </table>
+  {% endfor %}
+
+  <div class="spacer"></div>
+
+  <!-- TERMINOS -->
+  <div class="box">
+    <div class="box-title">Condiciones</div>
+    <div class="terms">
+      <!-- Deja este texto fijo igual al PDF real de Cejer -->
+      {{ condiciones|safe }}
+    </div>
+  </div>
+
+  <div class="cut"></div>
+
+  <!-- COPIA TRIPULACION -->
+  <div class="crew">
+    <h3>Copia Tripulación</h3>
+
+    <table class="kv">
+      <tr>
+        <td class="k">Fecha</td><td>{{ viaje.fecha_salida|default:"-" }}</td>
+        <td class="k">Hora</td><td>{{ viaje.hora_salida|default:"-" }}</td>
+      </tr>
+      <tr>
+        <td class="k">Cantidad Boletos</td><td>{{ boletos|length }}</td>
+        <td class="k">Origen - Destino</td><td>{{ viaje.origen|default:"-" }} - {{ viaje.destino|default:"-" }}</td>
+      </tr>
+    </table>
+
+    <div class="spacer"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 12%;">Asiento</th>
+          <th style="width: 22%;">Boleto</th>
+          <th>Pasajero</th>
+          <th style="width: 20%;">Documento</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in boletos %}
+          <tr>
+            <td class="center">{{ b.asiento|default:"-" }}</td>
+            <td>{{ b.cod_boleto|default:"-" }}</td>
+            <td>{{ b.nombre_pasajero|default:"-" }}</td>
+            <td>{{ b.rut_pasajero|default:"-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+</body>
+</html>

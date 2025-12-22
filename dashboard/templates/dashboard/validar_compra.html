@@ -1,0 +1,443 @@
+{% extends "base_adminlte.html" %}
+{% load humanize %}
+
+{% block title %}Validar compra por RUT{% endblock %}
+{% block page_title %}Validar compra por RUT{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+
+  <!-- Buscador -->
+  <div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <h3 class="card-title mb-0">
+        <i class="fas fa-search mr-2"></i>Buscar compra / pasajes por RUT
+      </h3>
+      <span class="badge badge-info">Solo lectura</span>
+    </div>
+
+    <div class="card-body">
+      <form method="get" class="form-inline" autocomplete="off">
+        <div class="form-group mb-2 mr-2" style="min-width: 320px; width: 100%;">
+          <label class="sr-only" for="rut">RUT</label>
+          <input
+            type="text"
+            class="form-control form-control-lg w-100"
+            id="rut"
+            name="rut"
+            value="{{ rut|default:'' }}"
+            placeholder="Ej: 19889214-9 (sin puntos)"
+          >
+          <small class="text-muted d-block mt-2">
+            Tip: sin puntos. Puedes pegar con o sin guion, lo normalizamos.
+          </small>
+        </div>
+
+        <div class="mb-2">
+          <button class="btn btn-primary btn-lg mr-2" type="submit">
+            <i class="fas fa-search mr-1"></i> Validar
+          </button>
+          <a class="btn btn-outline-secondary btn-lg" href="">
+            <i class="fas fa-undo mr-1"></i> Limpiar
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if data %}
+    <!-- Encabezado resultado -->
+    <div class="card">
+      <div class="card-body d-flex align-items-center justify-content-between flex-wrap">
+        <div>
+          <h4 class="mb-1">
+            Resultado para:
+            <span class="text-primary">{{ data.rut_normalizado }}</span>
+          </h4>
+          <div class="text-muted">
+            RUT sin guion: <strong>{{ data.rut_sin_guion }}</strong>
+          </div>
+        </div>
+
+        <div class="mt-3 mt-md-0">
+          {% if data.rol_global == "AMBOS" %}
+            <span class="badge badge-success p-2"><i class="fas fa-user-tag mr-1"></i>ROL: AMBOS</span>
+          {% elif data.rol_global == "COMPRADOR" %}
+            <span class="badge badge-primary p-2"><i class="fas fa-user-check mr-1"></i>ROL: COMPRADOR</span>
+          {% elif data.rol_global == "PASAJERO" %}
+            <span class="badge badge-warning p-2"><i class="fas fa-id-card mr-1"></i>ROL: PASAJERO</span>
+          {% else %}
+            <span class="badge badge-secondary p-2"><i class="fas fa-question-circle mr-1"></i>ROL: SIN DATOS</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="row">
+      <div class="col-md-4">
+        <div class="small-box bg-info">
+          <div class="inner">
+            <h3>{{ data.resumen.total_registros|default:0 }}</h3>
+            <p>Total registros encontrados</p>
+          </div>
+          <div class="icon">
+            <i class="fas fa-list"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="small-box bg-primary">
+          <div class="inner">
+            <h3>{{ data.resumen.total_comprador|default:0 }}</h3>
+            <p>Coincidencias como comprador</p>
+          </div>
+          <div class="icon">
+            <i class="fas fa-user-check"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="small-box bg-warning">
+          <div class="inner">
+            <h3>{{ data.resumen.total_pasajero|default:0 }}</h3>
+            <p>Coincidencias como pasajero</p>
+          </div>
+          <div class="icon">
+            <i class="fas fa-id-card"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Acciones + tabla -->
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between flex-wrap">
+        <div>
+          <h3 class="card-title mb-0">
+            <i class="fas fa-ticket-alt mr-2"></i>Detalle de pasajes / registros
+          </h3>
+          <small class="text-muted d-block mt-1">
+            Marca uno o varios pasajes <b>(con ticket/transacción)</b> y presiona imprimir.
+          </small>
+        </div>
+
+        <div class="mt-2 mt-md-0">
+          <button class="btn btn-outline-primary" type="button" data-toggle="modal" data-target="#modalResumen">
+            <i class="fas fa-receipt mr-1"></i> Resumen
+          </button>
+
+          <a class="btn btn-outline-dark"
+             target="_blank"
+             href="{% url 'validar_compra_pdf' %}?rut={{ rut|urlencode }}">
+            🖨️ Imprimir PDF
+          </a>
+
+          <form method="post"
+                action="{% url 'imprimir_seleccionados' %}"
+                target="_blank"
+                id="formImprimirSeleccionados"
+                class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="rut" value="{{ rut|default:'' }}">
+            <button class="btn btn-primary ml-2" type="submit" id="btnImprimirSel" disabled>
+              <i class="fas fa-print mr-1"></i> Imprimir seleccionados
+            </button>
+          </form>
+
+          <button class="btn btn-outline-success ml-2" type="button" disabled title="Próximamente">
+            <i class="fas fa-envelope mr-1"></i> Enviar por correo
+          </button>
+        </div>
+      </div>
+
+      <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped mb-0">
+          <thead class="thead-light">
+            <tr>
+              <th style="width:42px;">
+                <input type="checkbox" id="chkAll" title="Seleccionar todos (solo filas imprimibles)">
+              </th>
+              <th>Fuente</th>
+              <th>Rol</th>
+              <th>Fecha venta</th>
+              <th>Hora</th>
+              <th>Comprador</th>
+              <th>RUT comprador</th>
+              <th>RUT pasajero</th>
+              <th>Origen</th>
+              <th>Destino</th>
+              <th>Salida</th>
+              <th>Hora salida</th>
+              <th>Asiento</th>
+              <th>Viaje</th>
+              <th>Pago</th>
+              <th>Ticket</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {% if data.filas and data.filas|length > 0 %}
+              {% for f in data.filas %}
+                {% with tid=f.ticket_print|default:"" %}
+                  {% if tid %}
+                    <tr>
+                      <td>
+                        <input type="checkbox"
+                               class="chkFila"
+                               name="tickets"
+                               value="{{ tid }}"
+                               form="formImprimirSeleccionados">
+                      </td>
+
+                      <td><span class="badge-fuente">{{ f.fuente|default:"vendido" }}</span></td>
+
+                      <td>
+                        {% if f.rol == "COMPRADOR" %}
+                          <span class="badge-rol-comprador">COMPRADOR</span>
+                        {% elif f.rol == "PASAJERO" %}
+                          <span class="badge-rol-pasajero">PASAJERO</span>
+                        {% else %}
+                          <span class="badge-rol-otro">{{ f.rol|default:"N/D" }}</span>
+                        {% endif %}
+                      </td>
+
+                      <td>{{ f.fecha_venta|default:"-" }}</td>
+                      <td>{{ f.hora_venta|default:"-" }}</td>
+
+                      <td>{{ f.nomcomprador|default:"-" }}</td>
+                      <td>{{ f.rutcomprador|default:"-" }}</td>
+                      <td>{{ f.rutpasajero|default:"-" }}</td>
+
+                      <td>{{ f.origen|default:"-" }}</td>
+                      <td>{{ f.destino|default:"-" }}</td>
+
+                      <td>{{ f.fecha_salida|default:"-" }}</td>
+                      <td>{{ f.hora_salida|default:"-" }}</td>
+
+                      <td>{{ f.asiento|default:"-" }}</td>
+                      <td>{{ f.cod_viaje|default:"-" }}</td>
+
+                      <td>
+                        {% if f.formapago or f.tipopago %}
+                          <span class="badge badge-success">OK</span>
+                          <small class="text-muted d-block">forma: {{ f.formapago|default:"-" }}</small>
+                          <small class="text-muted d-block">tipo: {{ f.tipopago|default:"-" }}</small>
+                        {% else %}
+                          <span class="badge badge-secondary">N/D</span>
+                        {% endif %}
+                      </td>
+
+                      <td><span class="badge-ticket">{{ tid }}</span></td>
+                    </tr>
+                  {% else %}
+                    <tr class="row-no-ticket">
+                      <td><input type="checkbox" class="chkFila" disabled></td>
+
+                      <td><span class="badge-fuente">{{ f.fuente|default:"vendido" }}</span></td>
+
+                      <td>
+                        {% if f.rol == "COMPRADOR" %}
+                          <span class="badge-rol-comprador">COMPRADOR</span>
+                        {% elif f.rol == "PASAJERO" %}
+                          <span class="badge-rol-pasajero">PASAJERO</span>
+                        {% else %}
+                          <span class="badge-rol-otro">{{ f.rol|default:"N/D" }}</span>
+                        {% endif %}
+                      </td>
+
+                      <td>{{ f.fecha_venta|default:"-" }}</td>
+                      <td>{{ f.hora_venta|default:"-" }}</td>
+
+                      <td>{{ f.nomcomprador|default:"-" }}</td>
+                      <td>{{ f.rutcomprador|default:"-" }}</td>
+                      <td>{{ f.rutpasajero|default:"-" }}</td>
+
+                      <td>{{ f.origen|default:"-" }}</td>
+                      <td>{{ f.destino|default:"-" }}</td>
+
+                      <td>{{ f.fecha_salida|default:"-" }}</td>
+                      <td>{{ f.hora_salida|default:"-" }}</td>
+
+                      <td>{{ f.asiento|default:"-" }}</td>
+                      <td>{{ f.cod_viaje|default:"-" }}</td>
+
+                      <td>
+                        {% if f.formapago or f.tipopago %}
+                          <span class="badge badge-success">OK</span>
+                        {% else %}
+                          <span class="badge badge-secondary">N/D</span>
+                        {% endif %}
+                      </td>
+
+                      <td><span class="badge badge-light text-dark">Sin ticket: no imprimible</span></td>
+                    </tr>
+                  {% endif %}
+                {% endwith %}
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="16" class="text-center p-4">
+                  <i class="far fa-frown mr-2"></i>No hay registros para mostrar.
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+
+        </table>
+      </div>
+
+      <div class="card-footer text-muted">
+        <i class="fas fa-info-circle mr-1"></i>
+        La información se consulta en modo lectura desde la BD productiva.
+      </div>
+    </div>
+
+  {% elif rut %}
+    <div class="alert alert-warning">
+      <i class="fas fa-exclamation-triangle mr-1"></i>
+      No se encontraron datos para: <strong>{{ rut }}</strong>
+    </div>
+  {% endif %}
+
+  <!-- Modal Resumen -->
+  <div class="modal fade" id="modalResumen" tabindex="-1" role="dialog" aria-labelledby="modalResumenLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+      <div class="modal-content">
+
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalResumenLabel">
+            <i class="fas fa-receipt mr-2"></i>Resumen para atención (copiable)
+          </h5>
+          <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <div class="alert alert-info">
+            <i class="fas fa-info-circle mr-1"></i>
+            Este resumen se puede copiar y pegar por WhatsApp/correo para responder al cliente.
+          </div>
+
+          <label class="font-weight-bold">Texto listo para copiar</label>
+          <textarea id="resumenTexto" class="form-control" rows="10" readonly style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;">
+CEJER | Validación de compra (solo lectura)
+RUT: {{ data.rut_normalizado }}
+Rol detectado: {{ data.rol_global }}
+Registros encontrados: {{ data.resumen.total_registros|default:0 }} (Comprador: {{ data.resumen.total_comprador|default:0 }} / Pasajero: {{ data.resumen.total_pasajero|default:0 }})
+
+Últimos movimientos:
+{% if data.filas and data.filas|length > 0 %}
+{% for f in data.filas|slice:":8" %}
+- [{{ f.fuente }} | {{ f.rol }}] Venta: {{ f.fecha_venta|default:"-" }} {{ f.hora_venta|default:"-" }} | {{ f.origen|default:"-" }} -> {{ f.destino|default:"-" }} | Salida: {{ f.fecha_salida|default:"-" }} {{ f.hora_salida|default:"-" }} | Asiento: {{ f.asiento|default:"-" }} | Viaje: {{ f.cod_viaje|default:"-" }}{% if f.ticket_print %} | Ticket: {{ f.ticket_print }}{% endif %}
+{% endfor %}
+{% else %}
+- Sin registros visibles.
+{% endif %}
+          </textarea>
+
+          <div class="mt-3 d-flex align-items-center justify-content-between flex-wrap">
+            <div>
+              <button class="btn btn-success" type="button" onclick="copiarResumen()">
+                <i class="fas fa-copy mr-1"></i> Copiar texto
+              </button>
+              <button class="btn btn-outline-secondary ml-2" type="button" onclick="seleccionarResumen()">
+                <i class="fas fa-mouse-pointer mr-1"></i> Seleccionar
+              </button>
+            </div>
+
+            <div class="mt-2 mt-md-0">
+              <span id="copyOk" class="text-success" style="display:none;">
+                <i class="fas fa-check-circle mr-1"></i> Copiado ✅
+              </span>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<style>
+.badge-fuente{ background:#343a40; color:#fff; font-weight:800; padding:.35rem .55rem; border-radius:.35rem; text-transform:lowercase; }
+.badge-rol-comprador{ background:#0069d9; color:#fff; font-weight:900; padding:.35rem .55rem; border-radius:.35rem; }
+.badge-rol-pasajero{ background:#28a745; color:#fff; font-weight:900; padding:.35rem .55rem; border-radius:.35rem; }
+.badge-rol-otro{ background:#6c757d; color:#fff; font-weight:900; padding:.35rem .55rem; border-radius:.35rem; }
+.badge-ticket{ background:#111827; color:#fff; font-weight:900; padding:.35rem .55rem; border-radius:.35rem; }
+.row-no-ticket{ opacity:.55; }
+.row-no-ticket input[type="checkbox"]{ cursor:not-allowed; }
+
+@media print {
+  .main-header, .main-sidebar, .content-header, .card-header .btn, .btn, form, .badge-info { display:none !important; }
+  .content-wrapper { margin-left:0 !important; }
+}
+</style>
+
+<script>
+  function seleccionarResumen() {
+    const ta = document.getElementById("resumenTexto");
+    if (!ta) return;
+    ta.focus();
+    ta.select();
+  }
+
+  async function copiarResumen() {
+    const ta = document.getElementById("resumenTexto");
+    const ok = document.getElementById("copyOk");
+    if (!ta) return;
+
+    ta.focus();
+    ta.select();
+
+    try { await navigator.clipboard.writeText(ta.value); }
+    catch (e) { document.execCommand("copy"); }
+
+    if (ok) {
+      ok.style.display = "inline";
+      setTimeout(() => ok.style.display = "none", 1500);
+    }
+  }
+
+  function refreshPrintButton(){
+    const btn = document.getElementById("btnImprimirSel");
+    const chks = document.querySelectorAll(".chkFila");
+    let anyChecked = false;
+    chks.forEach(c => { if (!c.disabled && c.checked) anyChecked = true; });
+    if (btn) btn.disabled = !anyChecked;
+  }
+
+  document.addEventListener("DOMContentLoaded", function(){
+    const chkAll = document.getElementById("chkAll");
+    const filas = document.querySelectorAll(".chkFila");
+
+    filas.forEach(c => {
+      c.addEventListener("change", function(){
+        const enabled = Array.from(filas).filter(x => !x.disabled);
+        const allOn = enabled.length > 0 && enabled.every(x => x.checked);
+        if (chkAll) chkAll.checked = allOn;
+        refreshPrintButton();
+      });
+    });
+
+    if (chkAll){
+      chkAll.addEventListener("change", function(){
+        filas.forEach(c => { if (!c.disabled) c.checked = chkAll.checked; });
+        refreshPrintButton();
+      });
+    }
+
+    refreshPrintButton();
+  });
+</script>
+
+{% endblock %}
