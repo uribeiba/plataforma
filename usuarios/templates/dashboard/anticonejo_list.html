@@ -1,0 +1,389 @@
+{% extends "base_adminlte.html" %}
+{% block content %}
+
+<style>
+  /* Compacto y pro */
+  .ac-kpi { font-variant-numeric: tabular-nums; }
+  .ac-table td, .ac-table th { vertical-align: middle; }
+  .ac-sub { font-size: .82rem; }
+  .ac-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+  .ac-actions .btn { padding: .25rem .5rem; }
+  .ac-pill { border-radius: 999px; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h2 class="mb-0">Anticonejo (Web)</h2>
+    <div class="text-muted small">Libera asientos web tomados por sesiones sin pago.</div>
+  </div>
+
+  <!-- Acciones (alineadas y responsive) -->
+  <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+
+    <!-- Liberar seleccionados -->
+    <form id="formSelected" method="post" action="{% url 'anticonejo_liberar_seleccionados' %}" class="d-flex">
+      {% csrf_token %}
+      <input type="hidden" name="minutes" value="{{ minutes }}">
+      <input type="hidden" name="only_unpaid" value="{% if only_unpaid %}1{% else %}0{% endif %}">
+      <button type="button" class="btn btn-outline-danger" id="btnSelected">
+        ✅ Seleccionados
+      </button>
+    </form>
+
+    <!-- Críticos (<X min a salir) -->
+    <form id="formCriticos" method="post" action="{% url 'anticonejo_liberar_criticos' %}" class="d-flex gap-2 align-items-center">
+      {% csrf_token %}
+      <input type="hidden" name="minutes" value="{{ minutes }}">
+      <input type="hidden" name="only_unpaid" value="1">
+      <input type="number"
+             class="form-control form-control-sm ac-kpi"
+             style="width: 86px;"
+             name="depart_in"
+             id="depart_in"
+             value="{{ depart_in|default:15 }}"
+             min="1"
+             title="Minutos para considerar crítico">
+      <button type="button" class="btn btn-warning" id="btnCriticos" title="Libera NO pagados que salen pronto">
+        🚑 Críticos
+      </button>
+    </form>
+
+    <!-- Liberar masivo -->
+    <form id="massReleaseForm" method="post" action="{% url 'anticonejo_liberar_masivo' %}">
+      {% csrf_token %}
+      <input type="hidden" name="minutes" value="{{ minutes }}">
+      <input type="hidden" name="only_unpaid" value="{% if only_unpaid %}1{% else %}0{% endif %}">
+      <button type="button" class="btn btn-danger" id="btnMass">
+        🧹 Masivo
+      </button>
+    </form>
+
+  </div>
+</div>
+
+<!-- Mensajes -->
+{% if messages %}
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+  {% endfor %}
+{% endif %}
+
+<!-- Filtros -->
+<div class="card mb-3">
+  <div class="card-header fw-semibold">Filtros</div>
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-12 col-md-3">
+        <label class="form-label mb-1">Minutos vencido</label>
+        <input type="number" name="minutes" value="{{ minutes }}" class="form-control" min="1">
+        <div class="form-text">Muestra bloqueos con Tiempo ≥ {{ minutes }} min</div>
+      </div>
+
+      <div class="col-12 col-md-4">
+        <div class="form-check mt-4">
+          <input class="form-check-input" type="checkbox" id="only_unpaid" name="only_unpaid" value="1" {% if only_unpaid %}checked{% endif %}>
+          <label class="form-check-label" for="only_unpaid">Solo no pagados</label>
+        </div>
+        <div class="form-text">Recomendado para liberar sin miedo</div>
+      </div>
+
+      <div class="col-12 col-md-3 ms-auto">
+        <button class="btn btn-primary w-100">
+          🔄 Actualizar
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Tabla -->
+<div class="card">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="fw-semibold">Bloqueos vencidos</div>
+    <div class="d-flex gap-2 align-items-center">
+      <span class="badge text-bg-secondary">Mostrando: {{ rows|length }}</span>
+      <span class="text-muted small d-none d-md-inline">Tip: si faltan minutos para salir, usa “Críticos”.</span>
+    </div>
+  </div>
+
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 align-middle ac-table">
+        <thead class="table-light">
+          <tr>
+            <th class="text-center" style="width:40px;">
+              <input type="checkbox" id="chkAll" title="Seleccionar todos">
+            </th>
+            <th style="width:90px;">ID</th>
+            <th>Viaje</th>
+            <th style="width:80px;">Asiento</th>
+
+            <!-- En móvil escondemos columnas largas -->
+            <th class="d-none d-lg-table-cell">Tomado</th>
+            <th style="width:90px;">Tiempo</th>
+            <th class="d-none d-xl-table-cell">Session</th>
+            <th class="d-none d-lg-table-cell">Order</th>
+            <th style="width:90px;">Aprob.</th>
+            <th class="d-none d-lg-table-cell" style="width:110px;">Status</th>
+            <th class="text-end" style="width:160px;">Acción</th>
+          </tr>
+        </thead>
+
+        <tbody>
+        {% for r in rows %}
+
+          {# Color de fila: pagado verde suave, no pagado amarillo suave #}
+          <tr class="{% if r.order_approved == 1 %}table-success{% else %}table-warning{% endif %}">
+            <td class="text-center">
+              <input
+                type="checkbox"
+                class="chkOne"
+                name="tomado_ids[]"
+                value="{{ r.tomado_id }}"
+                form="formSelected"
+                {% if r.order_approved == 1 %}disabled title="Pagado: no se libera"{% endif %}
+              >
+            </td>
+
+            <td class="text-muted ac-kpi">{{ r.tomado_id }}</td>
+
+            <!-- Viaje + terminal + hora salida -->
+            <td>
+              <div class="d-flex flex-column gap-1">
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                  <span class="badge text-bg-primary ac-pill">
+                    {{ r.cod_viaje }}
+                  </span>
+
+                  {% if r.hora_salida %}
+                    <span class="badge text-bg-info ac-pill js-salida"
+                          data-hora="{{ r.hora_salida }}">
+                      ⏰ {{ r.hora_salida }}
+                    </span>
+                  {% endif %}
+                </div>
+
+                {% if r.terminal_origen %}
+                  <div class="text-muted ac-sub">
+                    <span class="fw-semibold">Terminal:</span> {{ r.terminal_origen }}
+                  </div>
+                {% else %}
+                  <div class="text-muted ac-sub">
+                    <span class="fw-semibold">Terminal:</span> —
+                  </div>
+                {% endif %}
+              </div>
+            </td>
+
+            <td class="fw-semibold ac-kpi">{{ r.asiento }}</td>
+
+            <td class="text-muted d-none d-lg-table-cell">
+              {{ r.tomado_fechahora }}
+            </td>
+
+            <!-- Tiempo -->
+            <td>
+              <span class="badge text-bg-secondary js-age ac-pill"
+                    data-ms="{% if r.tomado_fechahora %}{{ r.tomado_fechahora|date:'U' }}000{% endif %}">
+                ...
+              </span>
+            </td>
+
+            <td class="d-none d-xl-table-cell ac-mono small">{{ r.sessionid }}</td>
+
+            <td class="d-none d-lg-table-cell ac-kpi">{{ r.order_row_id|default:"-" }}</td>
+
+            <td>
+              {% if r.order_approved == 1 %}
+                <span class="badge text-bg-success ac-pill">PAGADO</span>
+              {% else %}
+                <span class="badge text-bg-danger ac-pill">NO</span>
+              {% endif %}
+            </td>
+
+            <td class="d-none d-lg-table-cell">
+              {% if r.order_status %}
+                {% if r.order_status == "EXPIRED" %}
+                  <span class="badge text-bg-danger ac-pill">EXPIRED</span>
+                {% elif r.order_status == "PAID" %}
+                  <span class="badge text-bg-success ac-pill">PAID</span>
+                {% else %}
+                  <span class="badge text-bg-secondary ac-pill">{{ r.order_status }}</span>
+                {% endif %}
+              {% else %}
+                <span class="text-muted">-</span>
+              {% endif %}
+            </td>
+
+            <td class="text-end text-nowrap ac-actions">
+              <form method="post" action="{% url 'anticonejo_liberar' r.tomado_id %}" class="d-inline js-submit-disable">
+                {% csrf_token %}
+                <input type="hidden" name="minutes" value="{{ minutes }}">
+                <input type="hidden" name="only_unpaid" value="{% if only_unpaid %}1{% else %}0{% endif %}">
+                <button type="submit"
+                        class="btn btn-danger btn-sm"
+                        onclick="return confirm('¿Liberar este asiento? (viaje {{ r.cod_viaje }}, asiento {{ r.asiento }})');"
+                        {% if r.order_approved == 1 %}disabled{% endif %}>
+                  Liberar
+                </button>
+              </form>
+
+              <form method="post" action="{% url 'anticonejo_liberar_sesion' r.sessionid %}" class="d-inline js-submit-disable">
+                {% csrf_token %}
+                <input type="hidden" name="minutes" value="{{ minutes }}">
+                <input type="hidden" name="only_unpaid" value="{% if only_unpaid %}1{% else %}0{% endif %}">
+                <button type="submit"
+                        class="btn btn-outline-danger btn-sm"
+                        onclick="return confirm('¿Liberar TODOS los asientos de la sesión {{ r.sessionid }}?');"
+                        {% if r.order_approved == 1 %}disabled{% endif %}>
+                  Sesión
+                </button>
+              </form>
+            </td>
+          </tr>
+
+        {% empty %}
+          <tr>
+            <td colspan="11" class="text-center text-muted p-4">Sin bloqueos vencidos para mostrar.</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card-footer text-muted small">
+    Tip: si estás a minutos de la salida, sube “Minutos vencido” a 1–2 y activa “Solo no pagados”.
+  </div>
+</div>
+
+<script>
+(function () {
+  // Helpers
+  const chkAll = document.getElementById('chkAll');
+  const checks = () => Array.from(document.querySelectorAll('.chkOne')).filter(x => !x.disabled);
+  const checked = () => Array.from(document.querySelectorAll('.chkOne:checked'));
+
+  // Select all
+  if (chkAll) {
+    chkAll.addEventListener('change', () => {
+      checks().forEach(c => c.checked = chkAll.checked);
+    });
+  }
+
+  // Selected submit
+  const btnSelected = document.getElementById('btnSelected');
+  if (btnSelected) {
+    btnSelected.addEventListener('click', () => {
+      const n = checked().length;
+      if (!n) return alert('No seleccionaste ningún bloqueo.');
+      if (!confirm(`¿Liberar ${n} bloqueo(s) seleccionados?`)) return;
+      document.getElementById('formSelected').submit();
+    });
+  }
+
+  // Críticos submit
+  const btnCriticos = document.getElementById('btnCriticos');
+  if (btnCriticos) {
+    btnCriticos.addEventListener('click', () => {
+      const v = document.getElementById('depart_in');
+      const mins = v ? parseInt(v.value || '15', 10) : 15;
+      if (!confirm(`¿Liberar NO pagados que salen en < ${mins} min?`)) return;
+      document.getElementById('formCriticos').submit();
+    });
+  }
+
+  // Mass submit
+  const btnMass = document.getElementById('btnMass');
+  if (btnMass) {
+    btnMass.addEventListener('click', () => {
+      if (!confirm('¿Liberar TODOS los bloqueos vencidos según el filtro actual?')) return;
+      document.getElementById('massReleaseForm').submit();
+    });
+  }
+
+  // Disable buttons on submit (feedback)
+  document.querySelectorAll('.js-submit-disable').forEach(form => {
+    form.addEventListener('submit', () => {
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Liberando...';
+      }
+    });
+  });
+
+  // Age badge using ms (UNIX)
+  function fmtAge(ms) {
+    const sec = Math.floor(ms/1000);
+    const min = Math.floor(sec/60);
+    const hr = Math.floor(min/60);
+    if (hr >= 1) return `${hr}h ${min % 60}m`;
+    if (min >= 1) return `${min}m`;
+    return `${sec}s`;
+  }
+
+  function refreshAges() {
+    const now = Date.now();
+    document.querySelectorAll('.js-age').forEach(el => {
+      const v = el.getAttribute('data-ms');
+      const ts = v ? parseInt(v, 10) : NaN;
+      if (!ts || isNaN(ts)) {
+        el.textContent = '-';
+        el.className = 'badge text-bg-secondary js-age ac-pill';
+        return;
+      }
+      const age = now - ts;
+      el.textContent = fmtAge(age);
+
+      // Pintado por gravedad
+      el.classList.remove('text-bg-secondary','text-bg-warning','text-bg-danger','text-bg-light');
+      if (age >= 60*60*1000) el.classList.add('text-bg-danger');
+      else if (age >= 15*60*1000) el.classList.add('text-bg-warning');
+      else el.classList.add('text-bg-light');
+    });
+  }
+
+  // Hora salida badge (verde/amarillo/rojo) según cercanía
+  function refreshSalidaBadges() {
+    const now = new Date();
+
+    document.querySelectorAll('.js-salida').forEach(el => {
+      const h = el.getAttribute('data-hora');
+      if (!h) return;
+
+      const parts = h.split(':').map(x => parseInt(x, 10));
+      if (parts.length !== 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) return;
+
+      const salida = new Date(now);
+      salida.setHours(parts[0], parts[1], 0, 0);
+
+      let diffMin = (salida.getTime() - now.getTime()) / 60000;
+      if (diffMin < -720) { // -12h -> interpretamos mañana
+        salida.setDate(salida.getDate() + 1);
+        diffMin = (salida.getTime() - now.getTime()) / 60000;
+      }
+
+      el.classList.remove('text-bg-info', 'text-bg-success', 'text-bg-warning', 'text-bg-danger');
+
+      el.classList.add('text-bg-success');
+      if (diffMin < 60) el.classList.replace('text-bg-success', 'text-bg-warning');
+      if (diffMin < 15) el.classList.replace('text-bg-warning', 'text-bg-danger');
+
+      el.title = `Sale en ~${Math.round(diffMin)} min`;
+    });
+  }
+
+  refreshAges();
+  refreshSalidaBadges();
+  setInterval(() => {
+    refreshAges();
+    refreshSalidaBadges();
+  }, 5000);
+})();
+</script>
+
+{% endblock %}

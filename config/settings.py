@@ -67,20 +67,27 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
-
 DATABASES = {
-    # BD INTERNA DE DJANGO (LOCAL, SEGURA)
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
     },
 
-    # BD PRODUCTIVA (SOLO LECTURA)
     "cejer": {
         "ENGINE": "django.db.backends.mysql",
         "NAME": env("MYSQL_DB"),
         "USER": env("MYSQL_USER"),
         "PASSWORD": env("MYSQL_PASSWORD"),
+        "HOST": env("MYSQL_HOST"),
+        "PORT": env("MYSQL_PORT", default="3306"),
+        "OPTIONS": {"charset": "utf8mb4"},
+    },
+
+    "cejer_rw": {
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": env("MYSQL_DB"),
+        "USER": env("MYSQL_RW_USER"),
+        "PASSWORD": env("MYSQL_RW_PASSWORD"),
         "HOST": env("MYSQL_HOST"),
         "PORT": env("MYSQL_PORT", default="3306"),
         "OPTIONS": {"charset": "utf8mb4"},
